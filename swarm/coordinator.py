@@ -1,10 +1,11 @@
 """Coordinator: tracks nodes, places layers on them, runs the generation loop and recovers from node failures.
 
-    python -m swarm.coordinator --model Qwen/Qwen2.5-0.5B-Instruct --token SECRET
+    SWARM_TOKEN=secret python -m swarm.coordinator --model Qwen/Qwen2.5-0.5B-Instruct
 """
 import argparse
 import hmac
 import logging
+import os
 import queue
 import threading
 import time
@@ -21,6 +22,7 @@ from swarm.wire import OPTIONS, from_msg, to_msg
 
 log = logging.getLogger("coordinator")
 RAM_SHARE = 0.7  # use at most this share of the RAM a node offers
+MAX_PROMPT_CHARS, MAX_NEW_TOKENS = 20_000, 1024  # one request holds the whole cluster, so bound it
 
 
 class NodeFailed(Exception):
@@ -100,7 +102,7 @@ class Coordinator(rpc.SwarmServicer):
 
     def Join(self, requests, context):
         first = next(requests, None)
-        if first is None or first.WhichOneof("kind") != "hello" or not hmac.compare_digest(first.hello.token, self.token):
+        if first is None or first.WhichOneof("kind") != "hello" or not self._valid(first.hello.token):
             context.abort(grpc.StatusCode.PERMISSION_DENIED, "first message must be a hello with the right token")
         node = Node(first.hello)
 
@@ -175,7 +177,17 @@ class Coordinator(rpc.SwarmServicer):
 
     # --- client side -------------------------------------------------------------------------------------------
 
+    def _valid(self, token):
+        return hmac.compare_digest(token.encode(), self.token.encode())
+
+    def _check_client(self, context):
+        if not self._valid(dict(context.invocation_metadata()).get("token", "")):
+            context.abort(grpc.StatusCode.PERMISSION_DENIED, "missing or wrong token")
+
     def Generate(self, req, context):
+        self._check_client(context)
+        if len(req.text) > MAX_PROMPT_CHARS:
+            context.abort(grpc.StatusCode.INVALID_ARGUMENT, f"prompt longer than {MAX_PROMPT_CHARS} characters")
         if req.raw or not self.tok.chat_template:  # base models have no chat template
             ids = self.tok(req.text).input_ids
         else:
@@ -183,7 +195,7 @@ class Coordinator(rpc.SwarmServicer):
                                                tokenize=True, return_dict=False)
         with self.lock:
             try:
-                yield from self._generate(ids, req.max_tokens or 128, context)
+                yield from self._generate(ids, min(req.max_tokens or 128, MAX_NEW_TOKENS), context)
             except RuntimeError as e:  # no nodes, or not enough memory across them
                 context.abort(grpc.StatusCode.UNAVAILABLE, str(e))
 
@@ -211,6 +223,7 @@ class Coordinator(rpc.SwarmServicer):
             text = full
 
     def Status(self, req, context):
+        self._check_client(context)
         return pb.ClusterStatus(model=self.model, layers=self.head.n_layers, nodes=[
             pb.NodeStatus(name=n.name, start=n.range[0] if n.range else -1, end=n.range[1] if n.range else -1,
                           speed=n.speed, free_ram_mb=n.ram_mb, last_ms=n.last_ms)
@@ -229,7 +242,8 @@ def main():
     p = argparse.ArgumentParser(description="Swarm coordinator")
     p.add_argument("--model", default="Qwen/Qwen2.5-0.5B-Instruct")
     p.add_argument("--port", type=int, default=50051)
-    p.add_argument("--token", required=True, help="shared secret that nodes must present")
+    p.add_argument("--token", default=os.environ.get("SWARM_TOKEN"), required="SWARM_TOKEN" not in os.environ,
+                   help="shared secret for nodes and clients (default: $SWARM_TOKEN, which keeps it out of `ps`)")
     p.add_argument("--dtype", default="float32", choices=["float32", "bfloat16", "float16"])
     p.add_argument("--timeout", type=float, default=10.0, help="seconds before a silent node is declared dead")
     args = p.parse_args()

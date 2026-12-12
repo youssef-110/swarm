@@ -19,7 +19,7 @@ Swarm applies pipeline parallelism, the technique AI labs use inside supercomput
 3. **Each node loads only its layers.** It reads only its own tensors and downloads only the safetensors files that hold them ([`Shard`](swarm/model.py)).
 4. **Generation.** For each token the coordinator embeds it, sends the hidden state (3.5 KB per token for Qwen2.5-0.5B) through the nodes in order, and applies the LM head to pick the next token. Every node keeps a KV cache for its own layers, so only the newest token travels the pipeline.
 5. **Failure recovery.** A node is declared dead when its stream breaks or it does not answer within the timeout. The coordinator re-plans the layers over the surviving nodes, has them load the new ranges in parallel, replays the prompt and the answer so far to rebuild the KV caches, and carries on. Decoding is greedy, so the final answer is identical to an uninterrupted run; the tests check exactly that.
-6. **Safety.** Nodes must present a shared token. Tensors travel as raw bytes plus shape and dtype, never as pickles, and the coordinator checks every tensor it gets back.
+6. **Safety.** Nodes and clients must present a shared token, and requests are capped (20,000 prompt characters, 1,024 new tokens). Tensors travel as raw bytes plus shape and dtype, never as pickles, and the coordinator checks every tensor it gets back.
 
 ## Quick start on one machine
 
@@ -30,12 +30,12 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-Three terminals:
+Pick a shared secret and set it in every terminal you use: `export SWARM_TOKEN=...` (bash) or `$env:SWARM_TOKEN="..."` (PowerShell). Nodes and clients must present it; an environment variable keeps it out of the process list. Then, in three terminals:
 
 ```bash
-python -m swarm.coordinator --model Qwen/Qwen2.5-0.5B-Instruct --token SECRET
-python -m swarm.node --coordinator localhost:50051 --token SECRET --name a --threads 2
-python -m swarm.node --coordinator localhost:50051 --token SECRET --name b --threads 2
+python -m swarm.coordinator --model Qwen/Qwen2.5-0.5B-Instruct
+python -m swarm.node --coordinator localhost:50051 --name a --threads 2
+python -m swarm.node --coordinator localhost:50051 --name b --threads 2
 ```
 
 Then ask a question and look at the cluster:
@@ -105,7 +105,8 @@ The tests build a tiny randomly initialised Qwen2 model locally, so they need no
 - One request at a time; no batching across users.
 - For a single request, the fastest placement would use as few, fast nodes as possible. Swarm balances stage times instead, which pays off once requests are pipelined (future work) and is what lets every node take part.
 - After a re-shard a node reloads its whole new range, even layers it already had.
-- No TLS: restrict the security group to known IPs, or run over a VPN.
+- No TLS: the token and the hidden states cross the network unencrypted. Restrict the security group to known IPs, or run over a VPN.
+- A node loads whatever model the coordinator names. Only safetensors weights are read and no remote code runs, but only connect nodes to a coordinator you trust.
 
 ## Related work
 

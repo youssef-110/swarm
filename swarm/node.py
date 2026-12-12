@@ -1,10 +1,11 @@
 """Node worker: dial the coordinator, load the layers it assigns, run them on request.
 
-    python -m swarm.node --coordinator 1.2.3.4:50051 --token SECRET --name laptop-1
+    SWARM_TOKEN=secret python -m swarm.node --coordinator 1.2.3.4:50051 --name laptop-1
 """
 import argparse
 import gc
 import logging
+import os
 import queue
 import socket
 import threading
@@ -88,7 +89,8 @@ class Worker:
 def main():
     p = argparse.ArgumentParser(description="Swarm node")
     p.add_argument("--coordinator", required=True, help="host:port of the coordinator")
-    p.add_argument("--token", required=True)
+    p.add_argument("--token", default=os.environ.get("SWARM_TOKEN"), required="SWARM_TOKEN" not in os.environ,
+                   help="shared secret (default: $SWARM_TOKEN)")
     p.add_argument("--name", help="defaults to the hostname")
     p.add_argument("--threads", type=int, default=max(1, (torch.get_num_threads() + 1) // 2),
                    help="CPU threads to use (default: half the cores, so the machine stays usable)")

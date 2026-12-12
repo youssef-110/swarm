@@ -25,11 +25,11 @@ from swarm.wire import OPTIONS  # noqa: E402
 PROMPT = "Explain in three sentences why splitting a neural network across computers is hard."
 
 
-def wait_for(stub, n_nodes, timeout=300):
+def wait_for(stub, n_nodes, token, timeout=300):
     deadline = time.time() + timeout
     while time.time() < deadline:
         try:
-            if len(stub.Status(pb.Empty(), timeout=2).nodes) >= n_nodes:
+            if len(stub.Status(pb.Empty(), timeout=2, metadata=[("token", token)]).nodes) >= n_nodes:
                 return
         except grpc.RpcError:
             pass
@@ -40,7 +40,7 @@ def wait_for(stub, n_nodes, timeout=300):
 def run_once(stub, args, kill=None):
     """One generation. Returns a dict of measurements. `kill` is called once after `--kill-after` tokens."""
     t0, stamps, events = time.perf_counter(), [], []
-    for tok in stub.Generate(pb.Prompt(text=args.prompt, max_tokens=args.max_tokens)):
+    for tok in stub.Generate(pb.Prompt(text=args.prompt, max_tokens=args.max_tokens), metadata=[("token", args.token)]):
         if tok.event:
             events.append((len(stamps), tok.event))
             continue
@@ -63,7 +63,7 @@ def main():
     p.add_argument("--coordinator", default="localhost:50051")
     p.add_argument("--local", type=int, metavar="N", help="start a coordinator and N nodes on this machine")
     p.add_argument("--model", default="Qwen/Qwen2.5-0.5B-Instruct", help="model for --local")
-    p.add_argument("--token", default="bench", help="shared secret for --local")
+    p.add_argument("--token", default=os.environ.get("SWARM_TOKEN", "bench"), help="shared secret (default: $SWARM_TOKEN)")
     p.add_argument("--threads", type=int, default=2, help="CPU threads per local node")
     p.add_argument("--kill-after", type=int, metavar="K", help="with --local: kill one node after K tokens of run 1")
     p.add_argument("--prompt", default=PROMPT)
@@ -75,15 +75,14 @@ def main():
     procs = []
     try:
         if args.local:
-            py, port = sys.executable, 50051
+            py, port, env = sys.executable, 50051, {**os.environ, "SWARM_TOKEN": args.token}
             args.coordinator = f"localhost:{port}"
-            procs.append(subprocess.Popen([py, "-m", "swarm.coordinator", "--model", args.model, "--port", str(port),
-                                           "--token", args.token]))
-            procs += [subprocess.Popen([py, "-m", "swarm.node", "--coordinator", args.coordinator, "--token", args.token,
-                                        "--name", f"local{i}", "--threads", str(args.threads)])
+            procs.append(subprocess.Popen([py, "-m", "swarm.coordinator", "--model", args.model, "--port", str(port)], env=env))
+            procs += [subprocess.Popen([py, "-m", "swarm.node", "--coordinator", args.coordinator,
+                                        "--name", f"local{i}", "--threads", str(args.threads)], env=env)
                       for i in range(args.local)]
         stub = rpc.SwarmStub(grpc.insecure_channel(args.coordinator, options=OPTIONS))
-        wait_for(stub, args.local or 1)
+        wait_for(stub, args.local or 1, args.token)
 
         def kill():
             print(f"\n>>> killing node process {procs[2].pid}", flush=True)
@@ -93,7 +92,7 @@ def main():
         with open(args.csv, "a", newline="") as f:
             for i in range(args.runs):
                 row = run_once(stub, args, kill if (args.local and args.local > 1 and args.kill_after and i == 0) else None)
-                status = stub.Status(pb.Empty())
+                status = stub.Status(pb.Empty(), metadata=[("token", args.token)])
                 row = {"time": datetime.now().isoformat(timespec="seconds"), "model": status.model,
                        "nodes": sum(n.start >= 0 for n in status.nodes), "max_tokens": args.max_tokens, **row}
                 writer = csv.DictWriter(f, fieldnames=list(row))

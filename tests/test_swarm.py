@@ -14,6 +14,7 @@ from swarm.coordinator import Coordinator, place, serve
 from swarm.node import Worker
 
 PROMPT = "hello swarm"
+AUTH = [("token", "secret")]
 
 
 def node(name, ram_mb, speed):
@@ -68,7 +69,7 @@ def cluster(tiny_model):
 
 def generate(stub, on_token=lambda ids: None):
     ids, events = [], []
-    for tok in stub.Generate(pb.Prompt(text=PROMPT, max_tokens=20, raw=True)):
+    for tok in stub.Generate(pb.Prompt(text=PROMPT, max_tokens=20, raw=True), metadata=AUTH):
         if tok.event:
             events.append(tok.event)
         else:
@@ -81,7 +82,7 @@ def test_swarm_matches_single_machine(cluster, reference):
     cluster.add(2)
     ids, events = generate(cluster.stub)
     assert ids == reference and not events
-    (a, b), (c, d) = sorted((n.start, n.end) for n in cluster.stub.Status(pb.Empty()).nodes)
+    (a, b), (c, d) = sorted((n.start, n.end) for n in cluster.stub.Status(pb.Empty(), metadata=AUTH).nodes)
     assert a == 0 and b == c and d == 6  # both nodes hold layers and together cover all 6
 
 
@@ -113,3 +114,13 @@ def test_wrong_token_is_refused(cluster):
     with pytest.raises(grpc.RpcError) as e:
         next(stub.Join(iter([hello])))
     assert e.value.code() == grpc.StatusCode.PERMISSION_DENIED
+    for call in (lambda: next(stub.Generate(pb.Prompt(text="hi"))), lambda: stub.Status(pb.Empty())):
+        with pytest.raises(grpc.RpcError) as e:
+            call()
+        assert e.value.code() == grpc.StatusCode.PERMISSION_DENIED
+
+
+def test_oversized_prompt_is_refused(cluster):
+    with pytest.raises(grpc.RpcError) as e:
+        next(cluster.stub.Generate(pb.Prompt(text="x" * 20_001), metadata=AUTH))
+    assert e.value.code() == grpc.StatusCode.INVALID_ARGUMENT

@@ -31,7 +31,7 @@ For every token: the coordinator embeds it, sends the hidden state (about 3.5 KB
 2. **Each node loads only its own layers.** A node reads only the weight tensors (and downloads only the safetensors files) for its layer range.
 3. **Capacity-aware placement.** Each node reports its free RAM and a measured speed score when it joins. The coordinator gives faster nodes more layers and never more than fits in a node's memory.
 4. **Fault tolerance with live re-sharding.** A node is declared dead when its stream breaks or a request times out. The coordinator re-plans the layers over the surviving nodes, tells them to load the new ranges, replays the tokens generated so far to rebuild the KV caches, and continues. Decoding is greedy, so the final answer is identical to a run without failures. The tests check exactly that.
-5. **Safe wire format.** Tensors travel as raw bytes plus shape and dtype, never as pickles, so a malicious node cannot run code on the coordinator. Nodes must present a shared token to join.
+5. **Safe wire format.** Tensors travel as raw bytes plus shape and dtype, never as pickles, so a malicious node cannot run code on the coordinator. Nodes and clients must present a shared token, and request sizes are capped.
 
 ## Build order
 
