@@ -1,0 +1,13 @@
+# CPU-only PyTorch: the default Linux wheel pulls in several GB of CUDA libraries that CPU nodes do not need.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch>=2.6
+transformers>=5.27,<6
+safetensors>=0.8
+huggingface_hub>=2.7
+grpcio>=1.86
+protobuf>=7.35.1
+psutil>=7
+
+# development: regenerate the gRPC stubs, run the tests
+grpcio-tools>=1.86
+pytest>=9

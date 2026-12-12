@@ -1,0 +1,76 @@
+syntax = "proto3";
+package swarm;
+
+service Swarm {
+  // A node opens this stream and keeps it open. The coordinator sends work down it and the node answers up it,
+  // so nodes behind NAT or university Wi-Fi never need to accept incoming connections.
+  rpc Join(stream NodeMsg) returns (stream CoordMsg);
+  // A client sends a prompt and receives the answer token by token.
+  rpc Generate(Prompt) returns (stream Token);
+  rpc Status(Empty) returns (ClusterStatus);
+}
+
+// Raw tensor bytes. Never pickled, so a node cannot make the coordinator run code.
+message Tensor {
+  bytes data = 1;
+  repeated int64 shape = 2;
+  string dtype = 3;
+}
+
+message Hello {
+  string name = 1;
+  string token = 2;      // shared secret
+  int64 free_ram_mb = 3; // memory the node offers for layers
+  float speed = 4;       // measured GFLOP/s
+}
+message Load {
+  string model = 1;
+  int32 start = 2;
+  int32 end = 3;
+  string dtype = 4;
+}
+message Task {
+  string session = 1;
+  Tensor hidden = 2;
+  bool reset = 3; // start a fresh KV cache
+}
+message CoordMsg {
+  oneof kind {
+    Load load = 1;
+    Task task = 2;
+  }
+}
+message NodeMsg {
+  oneof kind {
+    Hello hello = 1;
+    Tensor hidden = 2;
+    bool loaded = 3;
+    string error = 4;
+  }
+}
+
+message Prompt {
+  string text = 1;
+  int32 max_tokens = 2;
+  bool raw = 3; // skip the chat template
+}
+message Token {
+  int32 id = 1;
+  string text = 2;
+  float ms = 3;     // time to produce this token
+  string event = 4; // e.g. a node failure and re-shard notice
+}
+message Empty {}
+message NodeStatus {
+  string name = 1;
+  int32 start = 2;
+  int32 end = 3;
+  float speed = 4;
+  int64 free_ram_mb = 5;
+  float last_ms = 6;
+}
+message ClusterStatus {
+  string model = 1;
+  int32 layers = 2;
+  repeated NodeStatus nodes = 3;
+}
