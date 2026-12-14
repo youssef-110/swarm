@@ -191,8 +191,9 @@ class Coordinator(rpc.SwarmServicer):
         if req.raw or not self.tok.chat_template:  # base models have no chat template
             ids = self.tok(req.text).input_ids
         else:
+            # Qwen3 thinks by default, which spends the token budget; templates without the flag ignore it.
             ids = self.tok.apply_chat_template([{"role": "user", "content": req.text}], add_generation_prompt=True,
-                                               tokenize=True, return_dict=False)
+                                               tokenize=True, return_dict=False, enable_thinking=False)
         with self.lock:
             try:
                 yield from self._generate(ids, min(req.max_tokens or 128, MAX_NEW_TOKENS), context)
