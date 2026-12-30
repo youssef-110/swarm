@@ -9,7 +9,7 @@ import os
 import re
 
 import torch
-from huggingface_hub import hf_hub_download
+from huggingface_hub import hf_hub_download, try_to_load_from_cache
 from huggingface_hub.errors import EntryNotFoundError
 from safetensors import safe_open
 from transformers import AutoConfig, AutoModel, AutoModelForCausalLM, DynamicCache
@@ -23,18 +23,39 @@ def _layer_of(key):
     return int(m.group(1)) if m else None
 
 
+def _cached(model_id, name):
+    """Path of a file that is already on disk, else None. Never touches the network."""
+    path = os.path.join(model_id, name) if os.path.isdir(model_id) else try_to_load_from_cache(model_id, name)
+    return path if isinstance(path, str) and os.path.exists(path) else None
+
+
 def _path(model_id, name):
-    return os.path.join(model_id, name) if os.path.isdir(model_id) else hf_hub_download(model_id, name)
+    """Disk first: asking the hub for updates would stall every re-shard when the internet is slow or gone."""
+    if path := _cached(model_id, name):
+        return path
+    if os.path.isdir(model_id):
+        raise FileNotFoundError(f"{model_id} has no {name}")
+    return hf_hub_download(model_id, name)
+
+
+def from_disk_first(cls, model_id):
+    """cls.from_pretrained, using the network only if the files are not on disk yet."""
+    try:
+        return cls.from_pretrained(model_id, local_files_only=True)
+    except (OSError, ValueError):
+        return cls.from_pretrained(model_id)
 
 
 def load_tensors(model_id, want):
     """Return {name: tensor} for every checkpoint tensor whose name passes `want`."""
-    try:
-        with open(_path(model_id, "model.safetensors.index.json")) as f:
-            weight_map = json.load(f)["weight_map"]
-        files = sorted({file for key, file in weight_map.items() if want(key)})
-    except (FileNotFoundError, EntryNotFoundError):  # small models ship a single file
-        files = ["model.safetensors"]
+    files = ["model.safetensors"]  # small models ship a single file, bigger ones an index of several
+    if not _cached(model_id, files[0]):
+        try:
+            with open(_path(model_id, "model.safetensors.index.json")) as f:
+                weight_map = json.load(f)["weight_map"]
+            files = sorted({file for key, file in weight_map.items() if want(key)})
+        except (FileNotFoundError, EntryNotFoundError):
+            pass
     out = {}
     for file in files:
         with safe_open(_path(model_id, file), "pt") as sf:
@@ -43,7 +64,7 @@ def load_tensors(model_id, want):
 
 
 def _config(model_id, n_layers, start=0):
-    cfg = AutoConfig.from_pretrained(model_id)
+    cfg = from_disk_first(AutoConfig, model_id)
     total = cfg.num_hidden_layers
     if getattr(cfg, "layer_types", None):
         cfg.layer_types = cfg.layer_types[start:start + n_layers]

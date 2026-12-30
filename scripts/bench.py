@@ -3,7 +3,7 @@
 Against a running cluster (e.g. on AWS):
     python scripts/bench.py --coordinator HOST:50051 --runs 3
 On one machine, starting its own coordinator and N node processes:
-    python scripts/bench.py --local 3 --model Qwen/Qwen2.5-0.5B-Instruct --kill-after 10
+    python scripts/bench.py --local 3 --model Qwen/Qwen3-0.6B --kill-after 10
 Each run appends one row to results.csv.
 """
 import argparse
@@ -62,7 +62,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--coordinator", default="localhost:50051")
     p.add_argument("--local", type=int, metavar="N", help="start a coordinator and N nodes on this machine")
-    p.add_argument("--model", default="Qwen/Qwen2.5-0.5B-Instruct", help="model for --local")
+    p.add_argument("--model", default="Qwen/Qwen3-0.6B", help="model for --local")
     p.add_argument("--token", default=os.environ.get("SWARM_TOKEN", "bench"), help="shared secret (default: $SWARM_TOKEN)")
     p.add_argument("--threads", type=int, default=2, help="CPU threads per local node")
     p.add_argument("--kill-after", type=int, metavar="K", help="with --local: kill one node after K tokens of run 1")

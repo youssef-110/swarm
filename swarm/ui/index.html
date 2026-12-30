@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Swarm</title>
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <h1><img src="/logo.svg" alt="">Swarm</h1>
+  <p id="model"></p>
+  <label class="switch"><input type="checkbox" id="slow" role="switch"><span></span>Slow motion</label>
+  <button id="connect" class="quiet">Connect a laptop</button>
+</header>
+
+<main>
+  <section id="now" aria-live="polite">
+    <h2 id="title">Connecting</h2>
+    <p id="detail">Looking for the coordinator.</p>
+  </section>
+
+  <section id="stage-wrap" aria-label="Machines and the blocks of the model they hold">
+    <div id="stage">
+      <div id="desk" class="tray"><div class="well"><img src="/logo.svg" alt=""><span id="newest" aria-hidden="true"></span></div><div class="who"><b>Coordinator</b><span>Turns words into numbers and back</span></div></div>
+      <div id="token" aria-hidden="true"></div>
+    </div>
+  </section>
+
+  <section id="talk" aria-label="Question and answer">
+    <p id="question"></p>
+    <div id="answer"></div>
+    <p id="result"></p>
+  </section>
+</main>
+
+<form id="ask">
+  <div id="ideas"></div>
+  <div class="row">
+    <input id="text" maxlength="2000" autocomplete="off" aria-label="Your question" placeholder="Ask the machines something">
+    <button id="send">Ask</button>
+  </div>
+</form>
+
+<dialog id="join">
+  <h2>Connect a laptop</h2>
+  <p>It must be on the same network and have the Swarm project installed (see the README). Run this in the project folder, and the machine appears on the table.</p>
+  <code id="command"></code>
+  <p class="note">The copied command contains the secret key. Send it only to people in your team.</p>
+  <div class="row">
+    <button data-os="mac">Copy for Mac or Linux</button>
+    <button data-os="windows">Copy for Windows</button>
+    <button class="quiet" id="close">Close</button>
+  </div>
+</dialog>
+<script src="/app.js"></script>
+</body>
+</html>
