@@ -1,7 +1,7 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const stage = $("stage"), desk = $("desk"), chip = $("token");
-const PAINT = ["#F2B63C", "#EC7357", "#79B8E3", "#F0A9B8", "#B3A6EA", "#A9CF8D"];
+const PAINT = ["#2F6FEB", "#0B7F73", "#8154CC", "#C2500C", "#C22D68", "#5A6B12"];
 const IDEAS = ["Write a short story about a lighthouse keeper who finds a robot.",
                "Give me three tips for a good presentation, with emojis.", "Why is the sky blue?"];
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
@@ -44,7 +44,7 @@ function say(title, detail, hold = 0) {
 
 function sayIdle() {
   const here = machines.filter((m) => !m.gone), have = holders();
-  if (!here.length) return say("No machines on the table", "Connect a laptop to give the model somewhere to run.");
+  if (!here.length) return say("No machines connected", "Connect a laptop to give the model somewhere to run.");
   if (!have.length) {
     return say(`One AI model, cut into ${info.layers} blocks`,
       `Ask something, and the blocks are dealt out to ${count(here.length, "machine")}. Each one keeps only its own part.`);
@@ -107,7 +107,7 @@ function put(k, x, pitch, m) {
   b.style.transitionDelay = `${k * 14}ms, 0ms, 0ms`;  // only the sliding is staggered
   b.style.transform = `translateX(${x}px)`;
   b.style.width = `${pitch - 3}px`;
-  b.style.setProperty("--paint", m ? paint(m.name) : "var(--bone)");
+  b.style.setProperty("--paint", m ? paint(m.name) : "var(--model)");
   b.classList.toggle("orphan", !!m?.gone);
   b.classList.toggle("loading", !!m?.loading);
   b.firstChild.textContent = pitch >= 21 ? k + 1 : "";

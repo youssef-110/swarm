@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 HERE = Path(__file__).parent
-FILES = {f"/{p.name}": p for p in HERE.iterdir() if p.suffix in {".html", ".css", ".js", ".svg", ".ttf", ".png"}}
+FILES = {f"/{p.name}": p for p in HERE.iterdir() if p.suffix in {".html", ".css", ".js", ".svg", ".woff2", ".png"}}
 FILES["/"] = FILES.get("/index.html")
 SLOW = 0.9  # seconds per hop in slow motion
 
@@ -67,7 +67,7 @@ def serve_ui(coordinator, grpc_port, port):
             if self.path == "/api/join":
                 return self.reply(200, {"address": f"{lan_ip()}:{grpc_port}", "token": coordinator.token})
             if file := FILES.get(self.path):
-                return self.reply(200, file.read_bytes(), mimetypes.guess_type(file.name)[0] or "font/ttf")
+                return self.reply(200, file.read_bytes(), mimetypes.guess_type(file.name)[0] or "font/woff2")
             self.reply(404, {"error": "not found"})
 
         def events(self):
